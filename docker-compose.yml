@@ -1,0 +1,79 @@
+version: "3.9"
+
+services:
+  # PostgreSQL 数据库
+  postgres:
+    image: postgres:16-alpine
+    container_name: ecp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ecp}
+      POSTGRES_USER: ${POSTGRES_USER:-ecp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ecp}
+      TZ: Asia/Shanghai
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ecp} -d ${POSTGRES_DB:-ecp}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ecp-network
+
+  # ECP 应用服务
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ecp-app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ecp}:${POSTGRES_PASSWORD:-ecp}@postgres:5432/${POSTGRES_DB:-ecp}
+      PORT: ${APP_PORT:-4000}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TZ: Asia/Shanghai
+      JWT_SECRET: ${JWT_SECRET:-change-this-secret-in-production}
+      # Dify 配置
+      DIFY_API_URL: ${DIFY_API_URL}
+      DIFY_API_KEY: ${DIFY_API_KEY}
+      DIFY_CONVERSATION_ID: ${DIFY_CONVERSATION_ID:-todo-generation-conversation}
+      DIFY_USER_ID: ${DIFY_USER_ID:-system-scheduler}
+      DIFY_MAX_RETRIES: ${DIFY_MAX_RETRIES:-3}
+      DIFY_RETRY_DELAY: ${DIFY_RETRY_DELAY:-2000}
+      # 企业微信配置
+      WECHAT_CORP_ID: ${WECHAT_CORP_ID}
+      WECHAT_AGENT_ID: ${WECHAT_AGENT_ID}
+      WECHAT_AGENT_SECRET: ${WECHAT_AGENT_SECRET}
+      # TODO 配置
+      TODO_GENERATION_TIME: ${TODO_GENERATION_TIME:-0 8 * * *}
+      TODO_TIMEZONE: ${TODO_TIMEZONE:-Asia/Shanghai}
+    ports:
+      - "${APP_PORT:-4000}:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      # 持久化上传的文件（如果需要）
+      - app_uploads:/app/uploads
+    networks:
+      - ecp-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  postgres_data:
+    driver: local
+  app_uploads:
+    driver: local
+
+networks:
+  ecp-network:
+    driver: bridge

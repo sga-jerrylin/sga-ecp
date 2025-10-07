@@ -1,0 +1,55 @@
+import { FastifyInstance } from 'fastify';
+
+import { registerAgentRoutes } from './system/agents.routes.js';
+import { registerInitializeRoutes } from './system/initialize.routes.js';
+import { agentConfigRoutes } from './system/agent-config.routes.js';
+import { registerIncomeRoutes } from './finance/income.routes.js';
+import { registerExpenseRoutes } from './finance/expense.routes.js';
+import { registerVoucherRoutes } from './finance/voucher.routes.js';
+import { registerAllocationRoutes } from './finance/allocation.routes.js';
+import { registerEquityRoutes } from './finance/equity.routes.js';
+import { registerReportRoutes } from './reports/report.routes.js';
+import { registerFileRoutes } from './files/file.routes.js';
+import { registerCustomerRoutes } from './crm/customers.routes.js';
+import { registerOpportunityRoutes } from './crm/opportunities.routes.js';
+import { registerStageRoutes } from './crm/stages.routes.js';
+import { registerInteractionRoutes } from './crm/interactions.routes.js';
+import { registerDocumentRoutes } from './crm/documents.routes.js';
+import { registerProjectRoutes } from './project/projects.routes.js';
+import { registerContractRoutes } from './project/contracts.routes.js';
+import { registerTaskRoutes } from './project/tasks.routes.js';
+import { registerSchedulerRoutes } from './project/scheduler.routes.js';
+import { registerNotificationRoutes } from './project/notifications.routes.js';
+import { registerProjectDocumentRoutes } from './project/documents.routes.js';
+import { registerProjectFinanceRoutes } from './project/finance.routes.js';
+import { registerProjectReportRoutes } from './project/reports.routes.js';
+import { registerProjectChangeRoutes } from './project/change-log.routes.js';
+import { registerTodoRoutes } from './todo/todo.routes.js';
+
+export async function registerRoutes(app: FastifyInstance) {
+  await app.register(registerAgentRoutes, { prefix: '/system/agents' });
+  await app.register(registerInitializeRoutes, { prefix: '/system/initialize' });
+  await app.register(agentConfigRoutes, { prefix: '/system' });
+  await app.register(registerIncomeRoutes, { prefix: '/finance/income' });
+  await app.register(registerExpenseRoutes, { prefix: '/finance/expense' });
+  await app.register(registerVoucherRoutes, { prefix: '/finance/vouchers' });
+  await app.register(registerAllocationRoutes, { prefix: '/finance/allocation' });
+  await app.register(registerEquityRoutes, { prefix: '/finance/equity' });
+  await app.register(registerReportRoutes, { prefix: '/reports' });
+  await app.register(registerFileRoutes, { prefix: '/files' });
+  await app.register(registerCustomerRoutes, { prefix: '/crm/customers' });
+  await app.register(registerOpportunityRoutes, { prefix: '/crm/opportunities' });
+  await app.register(registerStageRoutes, { prefix: '/crm/stages' });
+  await app.register(registerInteractionRoutes, { prefix: '/crm/interactions' });
+  await app.register(registerDocumentRoutes, { prefix: '/crm/documents' });
+  await app.register(registerProjectRoutes, { prefix: '/projects' });
+  await app.register(registerContractRoutes, { prefix: '/projects/contracts' });
+  await app.register(registerTaskRoutes, { prefix: '/projects/tasks' });
+  await app.register(registerSchedulerRoutes, { prefix: '/projects/scheduler' });
+  await app.register(registerNotificationRoutes, { prefix: '/projects/notifications' });
+  await app.register(registerProjectDocumentRoutes, { prefix: '/projects/documents' });
+  await app.register(registerProjectFinanceRoutes, { prefix: '/projects/finance' });
+  await app.register(registerProjectReportRoutes, { prefix: '/projects/reports' });
+  await app.register(registerProjectChangeRoutes, { prefix: '/projects/history' });
+  await app.register(registerTodoRoutes, { prefix: '/todos' });
+}

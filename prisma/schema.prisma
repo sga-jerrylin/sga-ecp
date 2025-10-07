@@ -1,0 +1,843 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AgentProfile {
+  id              String      @id @default(cuid())
+  employeeId      String      @unique // 工号（唯一标识符）
+  nameCn          String      // 中文名
+  nameEn          String?     // 英文名
+  role            String      // 角色：项目经理、开发者、设计师等
+  department      String?     // 所属部门
+  permissionLevel String      @default("user") // 权限级别：admin（管理员）、user（普通用户）
+  status          AgentStatus @default(ACTIVE)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  projects        Project[]
+  dailyTodos      DailyTodo[]
+}
+
+model Project {
+  id                     String                   @id @default(cuid())
+  agent                  AgentProfile             @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId                String
+  name                   String
+  projectType            ProjectType              @default(DELIVERY)
+  customerId             String?
+  contractId             String?
+  status                 ProjectStatus            @default(DRAFT)
+  currentPhase           String?
+  startDate              DateTime?
+  plannedEndDate         DateTime?
+  actualEndDate          DateTime?
+  managerAgentId         String?
+  budgetAmount           Decimal?                 @db.Decimal(18, 2)
+  currency               String                   @default("USD")
+  description            String?
+  defaultEquityId        String?
+  defaultEquity          EquityTemplate?          @relation("ProjectDefaultEquity", fields: [defaultEquityId], references: [id])
+  defaultAllocationId    String?
+  defaultAllocation      AllocationRule?          @relation(fields: [defaultAllocationId], references: [id])
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+  customFields           ProjectCustomField[]
+  profits                ProjectProfitSnapshot[]
+  incomes                FinanceIncome[]
+  expenses               FinanceExpense[]
+  ledgerEntries          FinanceLedgerWide[]
+  contracts              ProjectContract[]
+  milestones             ProjectMilestone[]
+  tasks                  ProjectTask[]
+  documents              ProjectDocument[]
+  revenues               ProjectRevenue[]
+  costs                  ProjectCost[]
+  allocations            ProjectAllocation[]
+  financeSummary         ProjectFinanceSummary?
+  notifications          ProjectNotificationRule[]
+  changeLogs             ProjectChangeLog[]
+  dailyTodos             DailyTodo[]
+}
+
+model ProjectCustomField {
+  id        String  @id @default(cuid())
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+  key       String
+  value     String
+}
+
+model ProjectProfitSnapshot {
+  id              String   @id @default(cuid())
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId       String
+  asOf            DateTime
+  incomeTotal     Decimal  @db.Decimal(18, 2)
+  expenseTotal    Decimal  @db.Decimal(18, 2)
+  profitTotal     Decimal  @db.Decimal(18, 2)
+  createdAt       DateTime @default(now())
+}
+
+model ProjectContract {
+  id             String            @id @default(cuid())
+  project        Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId      String
+  contractNo     String
+  totalAmount    Decimal           @db.Decimal(18, 2)
+  currency       String            @default("USD")
+  signDate       DateTime?
+  effectiveDate  DateTime?
+  expiryDate     DateTime?
+  // 合同全文和总结
+  fullText       String?           @db.Text
+  summary        String?           @db.Text
+  deliverables   Json?
+  paymentTerms   Json?
+  changeRequests Json?
+  status         ContractStatus    @default(DRAFT)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  milestones     ProjectMilestone[]
+}
+
+model ProjectMilestone {
+  id                   String              @id @default(cuid())
+  project              Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId            String
+  contract             ProjectContract?    @relation(fields: [contractId], references: [id], onDelete: SetNull)
+  contractId           String?
+  name                 String
+  deliverableDesc      String?
+  dueDate              DateTime?
+  paymentPercentage    Decimal?            @db.Decimal(5, 4)
+  paymentDueDate       DateTime?
+  status               MilestoneStatus     @default(PENDING)
+  actualDeliveryDate   DateTime?
+  actualPaymentDate    DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  documents            ProjectDocument[]
+  revenues             ProjectRevenue[]
+}
+
+model ProjectTask {
+  id                String                    @id @default(cuid())
+  project           Project                   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId         String
+  parentTask        ProjectTask?              @relation("SubTasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  parentTaskId      String?
+  name              String
+  description       String?
+  assigneeAgentId   String?
+  startDate         DateTime?
+  dueDate           DateTime?
+  actualEndDate     DateTime?
+  status            TaskStatus                @default(NOT_STARTED)
+  priority          TaskPriority              @default(MEDIUM)
+  estimatedEffort   Decimal?                  @db.Decimal(10, 2)
+  actualEffort      Decimal?                  @db.Decimal(10, 2)
+  costAllocated     Decimal?                  @db.Decimal(18, 2)
+  remarks           String?
+  attachments       String[]
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  subTasks          ProjectTask[]             @relation("SubTasks")
+  dependencies      ProjectTaskDependency[]   @relation("TaskDependencies")
+  dependents        ProjectTaskDependency[]   @relation("TaskDependents")
+  documents         ProjectDocument[]
+  costs             ProjectCost[]
+  dailyTodos        DailyTodo[]
+}
+
+model ProjectTaskDependency {
+  id              String        @id @default(cuid())
+  task            ProjectTask   @relation("TaskDependents", fields: [taskId], references: [id], onDelete: Cascade)
+  taskId          String
+  dependsOn       ProjectTask   @relation("TaskDependencies", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+  dependsOnTaskId String
+  type            DependencyType @default(FINISH_TO_START)
+  createdAt       DateTime       @default(now())
+}
+
+model ProjectDocument {
+  id             String             @id @default(cuid())
+  project        Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId      String
+  task           ProjectTask?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  taskId         String?
+  milestone      ProjectMilestone?  @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  milestoneId    String?
+  docType        ProjectDocumentType
+  title          String?
+  fullText       String?
+  summaryText    String?
+  authorAgentId  String?
+  version        Int                @default(1)
+  status         DocumentStatus     @default(DRAFT)
+  attachments    Json?
+  comments       Json?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+}
+
+model ProjectRevenue {
+  id             String          @id @default(cuid())
+  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId      String
+  milestone      ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  milestoneId    String?
+  amount         Decimal         @db.Decimal(18, 2)
+  currency       String          @default("USD")
+  invoiceId      String?
+  status         RevenueStatus   @default(PENDING)
+  expectedDate   DateTime?
+  actualDate     DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model ProjectCost {
+  id             String          @id @default(cuid())
+  project        Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId      String
+  costType       String
+  amount         Decimal         @db.Decimal(18, 2)
+  currency       String          @default("USD")
+  incurredDate   DateTime?
+  relatedTask    ProjectTask?    @relation(fields: [relatedTaskId], references: [id], onDelete: SetNull)
+  relatedTaskId  String?
+  description    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model ProjectAllocation {
+  id              String          @id @default(cuid())
+  project         Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId       String
+  costType        String
+  baseEntity      String
+  allocatedAmount Decimal         @db.Decimal(18, 2)
+  allocationDate  DateTime?
+  remarks         String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+model ProjectFinanceSummary {
+  projectId       String     @id
+  project         Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  totalRevenue    Decimal    @db.Decimal(18, 2)
+  totalCost       Decimal    @db.Decimal(18, 2)
+  profit          Decimal    @db.Decimal(18, 2)
+  budgetVariance  Decimal?   @db.Decimal(18, 2)
+  updatedAt       DateTime   @default(now())
+}
+
+model ProjectNotificationRule {
+  id             String                 @id @default(cuid())
+  project        Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId      String
+  name           String
+  triggerType    NotificationTriggerType
+  triggerConfig  Json
+  channels       String[]
+  isActive       Boolean                @default(true)
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  notifications  ProjectNotification[]
+}
+
+model ProjectNotification {
+  id             String             @id @default(cuid())
+  rule           ProjectNotificationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  ruleId         String
+  projectId      String
+  context        Json?
+  status         NotificationStatus @default(PENDING)
+  deliveredAt    DateTime?
+  readAt         DateTime?
+  createdAt      DateTime           @default(now())
+}
+
+model ProjectChangeLog {
+  id            String   @id @default(cuid())
+  project       Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId     String
+  entityType    ChangeEntityType
+  entityId      String
+  action        ChangeActionType
+  actorAgentId  String?
+  payload       Json?
+  createdAt     DateTime @default(now())
+}
+
+model AccountingChart {
+  id          String   @id @default(cuid())
+  agentId     String
+  code        String
+  name        String
+  type        AccountType
+  description String?
+  parentId    String?
+  version     Int      @default(1)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model FinanceIncome {
+  id                   String      @id @default(cuid())
+  agentId              String
+  projectId            String
+  project              Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sourceParty          String
+  memo                 String?
+  amount               Decimal     @db.Decimal(18, 2)
+  currency             String      @default("USD")
+  receivedDate         DateTime
+  fxRate               Decimal?    @db.Decimal(18, 6)
+  baseAmount           Decimal?    @db.Decimal(18, 2)
+  bankTransactionId    String?
+  equityTemplateId     String?
+  allocationStrategyId String?
+  status               LedgerStatus @default(DRAFT)
+  ledgerEntryId        String?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+}
+
+model FinanceExpense {
+  id                   String      @id @default(cuid())
+  agentId              String
+  projectId            String
+  project              Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  supplier             String
+  memo                 String?
+  amount               Decimal     @db.Decimal(18, 2)
+  currency             String      @default("USD")
+  expenseDate          DateTime
+  paymentMethod        String?
+  invoiceId            String?
+  taxAmount            Decimal?    @db.Decimal(18, 2)
+  taxRate              Decimal?    @db.Decimal(5, 4)
+  // 费用分摊配置（由前端输入）
+  allocationMethod     String?     // 分摊方式：BY_REVENUE(按收入)、BY_HOURS(按工时)、FIXED_RATIO(固定比例)、NO_ALLOCATION(不分摊)
+  allocationRatio      Decimal?    @db.Decimal(5, 4) // 如果是固定比例，存储比例（如 0.4 = 40%）
+  allocationNote       String?     // 分摊说明
+  equityTemplateId     String?
+  allocationStrategyId String?
+  status               LedgerStatus @default(DRAFT)
+  ledgerEntryId        String?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+}
+
+model LedgerVoucher {
+  id            String        @id @default(cuid())
+  agentId       String
+  number        String
+  status        VoucherStatus @default(DRAFT)
+  issueDate     DateTime      @default(now())
+  postedAt      DateTime?
+  voidAt        DateTime?
+  referenceType String?
+  referenceId   String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model VoucherLine {
+  id              String   @id @default(cuid())
+  voucherId       String
+  lineNumber      Int
+  description     String?
+  debitAmount     Decimal? @db.Decimal(18, 2)
+  creditAmount    Decimal? @db.Decimal(18, 2)
+  debitAccountId  String?
+  creditAccountId String?
+  projectId       String?
+  createdAt       DateTime @default(now())
+}
+
+model AllocationRule {
+  id        String             @id @default(cuid())
+  agentId   String
+  name      String
+  strategy  AllocationStrategy
+  config    Json
+  isDefault Boolean            @default(false)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  projects  Project[]
+}
+
+model AllocationApplication {
+  id        String   @id @default(cuid())
+  ruleId    String
+  ledgerId  String
+  batchId   String
+  note      String?
+  appliedAt DateTime @default(now())
+}
+
+model EquityEntity {
+  id            String          @id @default(cuid())
+  agentId       String
+  name          String
+  type          EquityEntityType
+  contact       Json?
+  payoutAccount Json?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model EquityTemplate {
+  id          String   @id @default(cuid())
+  agentId     String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  projects    Project[] @relation("ProjectDefaultEquity")
+}
+
+model EquityTemplateLine {
+  id            String   @id @default(cuid())
+  templateId    String
+  equityEntityId String
+  role          String
+  shareRatio    Decimal  @db.Decimal(5, 4)
+  createdAt     DateTime @default(now())
+}
+
+model EquitySettlement {
+  id             String           @id @default(cuid())
+  agentId        String
+  ledgerEntryId  String
+  equityEntityId String
+  amount         Decimal          @db.Decimal(18, 2)
+  currency       String           @default("USD")
+  status         SettlementStatus @default(PENDING)
+  notes          String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+}
+
+model Attachment {
+  id          String   @id @default(cuid())
+  agentId     String
+  fileName    String
+  mimeType    String
+  sizeBytes   Int
+  storagePath String
+  checksum    String?
+  tags        String[]
+  createdAt   DateTime @default(now())
+}
+
+model AttachmentLink {
+  id           String   @id @default(cuid())
+  attachmentId String
+  targetType   String
+  targetId     String
+  createdAt    DateTime @default(now())
+}
+
+model FinanceLedgerWide {
+  id                String           @id @default(cuid())
+  agentId           String
+  recordType        LedgerRecordType
+  status            LedgerStatus     @default(DRAFT)
+  version           Int              @default(1)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  createdByAgent    String
+  modifiedByAgent   String?
+  originRequestId   String
+  sessionId         String?
+  policyScopeId     String?
+  projectId         String?
+  project           Project?         @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  projectPhase      String?
+  grossAmount       Decimal          @db.Decimal(18, 2)
+  netAmount         Decimal?         @db.Decimal(18, 2)
+  taxAmount         Decimal?         @db.Decimal(18, 2)
+  currency          String           @default("USD")
+  baseCurrency      String           @default("USD")
+  fxRate            Decimal?         @db.Decimal(18, 6)
+  amountInBase      Decimal?         @db.Decimal(18, 2)
+  paymentMethod     String?
+  bankTxnId         String?
+  documentRef       String?
+  allocationStrategy String?
+  allocationBatchId String?
+  allocationRatio   Decimal?         @db.Decimal(5, 4)
+  capexOpexFlag     String?
+  debitAccountId    String?
+  creditAccountId   String?
+  voucherId         String?
+  voucherStatus     VoucherStatus?
+  voucherIssueDate  DateTime?
+  voucherLineNo     Int?
+  equityTemplateId  String?
+  equityHolderId    String?
+  equityHolderRole  String?
+  equityShareRatio  Decimal?         @db.Decimal(5, 4)
+  equityAmount      Decimal?         @db.Decimal(18, 2)
+  settlementStatus  SettlementStatus?
+  payoutAccountId   String?
+  attachmentIds     String[]
+  contractId        String?
+  invoiceId         String?
+  supportingDocIds  String[]
+  sourceSystem      String?
+  importBatchId     String?
+  labels            String[]
+  customJson        Json?
+  complianceFlags   String[]
+  revisionParentId  String?
+  incomeId          String?          @unique
+  expenseId         String?          @unique
+}
+
+model CrmCustomer {
+  id            String    @id @default(cuid())
+  agentId       String
+  customerName  String
+  companyName   String?
+  // 老板信息
+  bossName      String?
+  bossPhone     String?
+  // 对接人信息
+  contactName   String?
+  contactPhone  String?
+  // 原有字段（保留兼容性）
+  primaryContact String?
+  primaryEmail  String?
+  primaryPhone  String?
+  jobTitle      String?
+  industry      String?
+  source        String?
+  // 商机来源信息
+  opportunityChannel String?  // 商机渠道：朋友介绍、线上推广、展会、老客户推荐等
+  channelInfo        String?  // 渠道信息：具体介绍人、展会名称、推广平台等
+  status        String?   @default("lead")
+  tags          String[]  @default([])
+  notes         String?
+  addressLine   String?
+  city          String?
+  state         String?
+  country       String?
+  postalCode    String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model CrmStageDefinition {
+  id              String   @id @default(cuid())
+  agentId         String
+  name            String
+  code            String
+  orderIndex      Int      @default(0)
+  defaultProbability Decimal? @db.Decimal(5, 4)
+  isWonStage      Boolean  @default(false)
+  isLostStage     Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model CrmOpportunity {
+  id                 String    @id @default(cuid())
+  agentId            String
+  customerId         String
+  title              String
+  description        String?
+  stageCode          String
+  stageEnteredAt     DateTime  @default(now())
+  stageDefinitionId  String?
+  probability        Decimal?  @db.Decimal(5, 4)
+  estimatedAmount    Decimal?  @db.Decimal(18, 2)
+  estimatedCloseDate DateTime?
+  status             String    @default("active")
+  ownerAgentId       String?
+  lastInteractionId  String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+model CrmInteraction {
+  id            String    @id @default(cuid())
+  agentId       String
+  opportunityId String?
+  customerId    String?
+  interactionType String
+  title         String?
+  startedAt     DateTime
+  endedAt       DateTime?
+  summary       String?
+  transcript    String?
+  attachments   String[]
+  authorAgentId String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model CrmDocument {
+  id             String   @id @default(cuid())
+  agentId        String
+  opportunityId  String?
+  customerId     String?
+  docType        String
+  title          String?
+  fullText       String?
+  summaryText    String?
+  authorAgentId  String?
+  version        Int      @default(1)
+  status         String   @default("draft")
+  uploadedAt     DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  sourceFileUrl  String?
+  tags           String[] @default([])
+}
+
+enum AgentStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum ProjectStatus {
+  DRAFT
+  INITIATED
+  PLANNING
+  EXECUTING
+  MONITORING
+  CLOSING
+  COMPLETED
+  ON_HOLD
+  CANCELLED
+  ARCHIVED
+}
+
+enum ProjectType {
+  PRE_SALES
+  DELIVERY
+  IMPLEMENTATION
+  RND
+  MAINTENANCE
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+  CLOSED
+  CANCELLED
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  UNDER_REVIEW
+  COMPLETED
+  OVERDUE
+}
+
+enum TaskStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  BLOCKED
+  DELAYED
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum DependencyType {
+  FINISH_TO_START
+  FINISH_TO_FINISH
+  START_TO_START
+  START_TO_FINISH
+}
+
+enum ProjectDocumentType {
+  PROPOSAL
+  REPORT
+  DESIGN
+  ACCEPTANCE
+  CONTRACT
+  TECHNICAL
+  OTHER
+}
+
+enum DocumentStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  DELIVERED
+  ARCHIVED
+}
+
+enum RevenueStatus {
+  PENDING
+  PARTIAL
+  RECEIVED
+  CANCELLED
+}
+
+enum NotificationTriggerType {
+  DATE
+  STATUS_CHANGE
+  OVERDUE
+  MANUAL
+  CUSTOM
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  READ
+  HANDLED
+}
+
+enum ChangeEntityType {
+  PROJECT
+  TASK
+  CONTRACT
+  MILESTONE
+  DOCUMENT
+  FINANCE
+  NOTIFICATION
+}
+
+enum ChangeActionType {
+  CREATED
+  UPDATED
+  DELETED
+  STATUS_CHANGED
+  APPROVED
+  REJECTED
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+  OFF_BALANCE
+}
+
+enum LedgerStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+enum VoucherStatus {
+  DRAFT
+  CONFIRMED
+  VOID
+}
+
+enum AllocationStrategy {
+  FIXED_RATIO
+  REVENUE_RATIO
+  CUSTOM_FORMULA
+}
+
+enum EquityEntityType {
+  PERSON
+  COMPANY
+  AGENT
+}
+
+enum SettlementStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum LedgerRecordType {
+  INCOME
+  EXPENSE
+  ALLOCATION
+  EQUITY
+  ADJUSTMENT
+}
+
+model DailyTodo {
+  id                 String       @id @default(cuid())
+  agent              AgentProfile @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  agentId            String
+  todoDate           DateTime     @db.Date
+  title              String
+  description        String?
+  priority           TodoPriority @default(MEDIUM)
+  relatedTask        ProjectTask? @relation(fields: [relatedTaskId], references: [id], onDelete: SetNull)
+  relatedTaskId      String?
+  relatedProject     Project?     @relation(fields: [relatedProjectId], references: [id], onDelete: SetNull)
+  relatedProjectId   String?
+  status             TodoStatus   @default(PENDING)
+  completedAt        DateTime?
+  source             TodoSource   @default(AUTO_GENERATED)
+  notificationSent   Boolean      @default(false)
+  notificationSentAt DateTime?
+  tags               String[]
+  customData         Json?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@unique([agentId, todoDate, title])
+  @@index([agentId, todoDate])
+  @@index([todoDate, status])
+}
+
+model SystemConfig {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String   @db.Text
+  category    String   // 配置分类：dify, wechat, system 等
+  description String?
+  isEncrypted Boolean  @default(false) // 是否加密存储
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   String?  // 创建者 Agent ID
+  updatedBy   String?  // 更新者 Agent ID
+
+  @@index([category])
+  @@map("system_configs")
+}
+
+enum TodoPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TodoStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DEFERRED
+}
+
+enum TodoSource {
+  AUTO_GENERATED
+  MANUAL
+  FROM_TASK
+  FROM_MILESTONE
+}

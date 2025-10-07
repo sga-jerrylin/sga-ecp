@@ -1,0 +1,17 @@
+node_modules
+npm-debug.log
+dist
+.env
+.env.local
+.git
+.gitignore
+README.md
+.vscode
+.idea
+*.md
+!docs/*.md
+temp.txt
+output
+excel_templates/*.xlsx
+excel_templates/*.xls
+
